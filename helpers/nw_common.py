@@ -337,8 +337,8 @@ def scope_problems(targets, nets):
         except ValueError:
             bad.append(f"{target} (not an IP or CIDR; hostnames are refused)")
             continue
-        if not tnet.is_private and not tnet.is_link_local:
-            bad.append(f"{target} (public address; LAN scans only)")
+        if not on_lan(tnet):
+            bad.append(f"{target} (not a LAN range; LAN scans only)")
             continue
         if not any(tnet.version == n.version and tnet.subnet_of(n) for n in nets):
             bad.append(f"{target} (outside scope.txt)")
@@ -357,6 +357,28 @@ def require_scope(targets, home=None):
         print("SCOPE-FAIL: " + "; ".join(bad))
         sys.exit(1)
     return nets
+
+
+def on_lan(target):
+    """True when a host or network sits inside the home LAN.
+
+    RFC1918, IPv4 link-local, IPv6 ULA, and IPv6 link-local. Documentation
+    ranges and loopback are outside, which is why this does not call is_private.
+    """
+    try:
+        if isinstance(target, (ipaddress.IPv4Network, ipaddress.IPv6Network)):
+            net = target
+        elif isinstance(target, (ipaddress.IPv4Address, ipaddress.IPv6Address)):
+            net = ipaddress.ip_network(target)
+        else:
+            net = ipaddress.ip_network(str(target).strip(), strict=False)
+    except (TypeError, ValueError):
+        return False
+    return any(net.version == lan.version and net.subnet_of(lan) for lan in LAN_NETS)
+
+
+def in_rfc1918(addr):
+    return addr.version == 4 and any(addr in net for net in RFC1918)
 
 
 def in_nets(ip, nets):
@@ -478,6 +500,7 @@ def default_gateway(osf=None):
 
 
 RFC1918 = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]  # generic-ranges
+LAN_NETS = RFC1918 + [ipaddress.ip_network(n) for n in ("169.254.0.0/16", "fc00::/7", "fe80::/10")]
 DOCKER_NET = ipaddress.ip_network("172.17.0.0/16")  # Docker default bridge
 MASK_RE = re.compile(r"(?:0x[0-9a-fA-F]{8}|\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})")
 
@@ -556,7 +579,7 @@ def suggest_scope(osf=None, gw_iface=None, ip=None, text=None, wsl=None, contain
     pfx = parse_prefix(text, ip)
     out["prefix"] = pfx
     addr = ipaddress.IPv4Address(ip)
-    if not any(addr in n for n in RFC1918):  # is_private would also accept documentation and loopback ranges
+    if not in_rfc1918(addr):
         out["reason"] = "host address is not a private LAN address"
         return out
     if wsl:

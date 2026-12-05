@@ -314,11 +314,7 @@ def parse_webhook(obj):
 
 # ---------------------------------------------------------------- classification
 def private(ip):
-    try:
-        a = ipaddress.ip_address(ip)
-        return a.is_private or a.is_link_local
-    except ValueError:
-        return False
+    return nw.on_lan(ip)
 
 
 def classify(ev):
@@ -362,7 +358,7 @@ def classify(ev):
         if NEW_ADMIN.search(name + " " + msg):
             return "high", "new admin account"
         if src and not private(src):
-            return "high", "admin access from a public address"
+            return "high", "admin access from outside the LAN"
         if "config" in name or "change" in name:
             return "medium", "admin configuration change"
         return "low", "admin access from the LAN"
