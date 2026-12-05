@@ -787,7 +787,7 @@ def recommend(g, d=None):
     gw = nodes.get(g["gateway"], {})
     wan = gw.get("wan_ip", "")
     try:
-        if wan and (ipaddress.ip_address(wan).is_private or ipaddress.ip_address(wan) in ipaddress.ip_network("100.64.0.0/10")):
+        if wan and (nw.on_lan(wan) or ipaddress.ip_address(wan) in ipaddress.ip_network("100.64.0.0/10")):
             add("low", "Double NAT or CGNAT", f"gateway WAN address {wan}",
                 "Put the ISP modem in bridge mode if possible; port forwards and some VPNs fail behind double NAT", who="owner")
     except ValueError:

@@ -196,7 +196,7 @@ def classify_wan(ip):
         return NC
     if a.version == 4 and a in ipaddress.ip_network("100.64.0.0/10"):
         return "cgnat"
-    if a.is_private or a.is_link_local:
+    if nw.on_lan(a):
         return "double-nat"
     if a.is_global:
         return "public"
@@ -363,9 +363,13 @@ def ipv6_state(connect=None):
         a = ipaddress.ip_address(str(addr).split("%")[0])
     except ValueError:
         return NC
-    if a.is_global or (a.version == 6 and not a.is_link_local and not a.is_loopback and not a.is_private):
+    if a.is_link_local or a.is_loopback:
+        return "link-local only or off"
+    if nw.on_lan(a):
+        return "private (ULA) only"
+    if a.is_global:
         return "global"
-    return "link-local only or off" if a.is_link_local or a.is_loopback else "private (ULA) only"
+    return NC
 
 
 def local_network_state(osf, gw, connect=None):
