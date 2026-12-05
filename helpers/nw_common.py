@@ -22,8 +22,6 @@ PROTECTED_ENV = re.compile(
     r"^(PATH|PATHEXT|HOME|USERPROFILE|APPDATA|LOCALAPPDATA|SYSTEMROOT|COMSPEC|IFS|ENV|BASH_ENV|SHELL|"
     r"LD_.*|DYLD_.*|PYTHON.*|NETWATCH_.*|NW_.*|CURL_.*|SSL_.*|REQUESTS_CA_BUNDLE|"
     r"HTTPS?_PROXY|ALL_PROXY|NO_PROXY)$", re.I)
-# Redaction allowlist of real secret field names. The old broad patterns (^key$, _key$, session) also stripped
-# harmless UniFi fields such as rest/setting "key": "mgmt"; those must survive so setting objects stay readable.
 SECRET_NAMES = frozenset(n.lower() for n in (
     # generic credentials
     "password", "passwd", "pass", "pwd", "passphrase", "secret", "token", "api_key", "apikey", "api_token",
@@ -44,15 +42,13 @@ SECRET_NAMES = frozenset(n.lower() for n in (
     "x_mesh_psk", "x_wpa_psk", "x_wep_key", "x_sae_psk", "x_hotspot_password", "x_snmp_community",
     "wpa_psk_hex", "sae_psk", "private_preshared_keys",
 ))
-# Name fragments that only ever mean a secret. "key" alone is deliberately NOT here.
 SECRET_FRAGMENTS = ("password", "passphrase", "passwd", "secret", "token", "private_key", "preshared", "pre_shared",
                     "psk", "cookie", "csrf", "_shadow", "ssh_key")
 
 
 class _SecretKey:
-    """Drop-in for the old regex: .search(name) is truthy when name is a known secret field.
-    UniFi x_ fields stay redacted by default (UniFi's convention for credential fields); x_ fields known to be
-    harmless can be listed in X_SAFE."""
+    """True when a JSON field name is a credential. Unknown UniFi x_ names count as credentials.
+    Names that are not credentials can be listed in X_SAFE."""
     X_SAFE = frozenset()
 
     def search(self, name):
