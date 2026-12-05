@@ -31,9 +31,9 @@ When to use: Use to find open ports and services inside the LAN, what is exposed
 2. If the router's WAN IP is private or in 100.64.0.0/10, the ISP uses CGNAT or there is double NAT; report that inbound exposure cannot be tested from outside and check the ISP modem instead.
 3. Run on the box (no machineId; if the file is missing, run the netwatch-setup helper bootstrap first; a download needs the owner's yes):
    ```bash
-   python3 /workspace/nw-helpers/wan_probe.py --ip WAN_IP --confirmed-by-router
+   python3 /workspace/nw-helpers/wan_probe.py --ip WAN_IP --confirmed-by-router --scope-file /workspace/nw-scope.txt
    ```
-   With an IP from upnp_check.py, CopyToBox the scan host's `NETWATCH_HOME/upnp/latest.json` and use `--upnp-file /workspace/nw-upnp-latest.json` instead of `--confirmed-by-router`; the probe is refused when that record is over an hour old, is not from the default gateway, or names a different IP.
+   Copy scope.txt to the box with the command. The probe is refused with no `--scope-file` and no `--upnp-file`, and it is refused when that scope is own-devices-only (ISP or landlord router). With an IP from upnp_check.py, CopyToBox the scan host's `NETWATCH_HOME/upnp/latest.json` and use `--upnp-file /workspace/nw-upnp-latest.json` instead of `--confirmed-by-router`; the probe is refused when that record is over an hour old, is not from the default gateway, names a different IP, or has `scope_mode=own-devices-only`.
    It does plain TCP connects to about 20 common ports, no payloads or logins. IPv6 hosts can only be probed if the box has IPv6 egress (it usually does not); otherwise rely on the router's IPv6 rule review in B3.
 4. Every open port must map to a port forward the owner knows about; anything else is a finding. tcp/7547 open means the ISP's TR-069 management is exposed; tell the owner to raise it with the ISP.
 
