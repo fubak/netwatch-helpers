@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Net Watch external exposure probe. Run from OUTSIDE the home network (the box).
 
-  wan_probe.py --ip WAN_IP --confirmed-by-router     WAN IP read from the router's connector this session
+  wan_probe.py --ip WAN_IP --confirmed-by-router --scope-file scope.txt
+                                                     WAN IP read from the router's connector this session.
+                                                     scope.txt is the scan host's scope file.
   wan_probe.py --ip WAN_IP --upnp-file latest.json   WAN IP from upnp_check.py on the scan host: refused unless
-                                                     is_default_gateway=yes, external_ip equals --ip, and the
-                                                     record is under an hour old
+                                                     is_default_gateway=yes, external_ip equals --ip, the
+                                                     record is under an hour old, and scope_mode is not
+                                                     own-devices-only
 
-Own-devices-only scope (ISP or landlord router): refused. The WAN address and the router belong to the ISP
-or landlord, so Net Watch does not probe them. --scope-file (scope.txt copied from the scan host) or a UPnP
-record carrying scope_mode=own-devices-only triggers the refusal.
+A probe needs one of those scope sources. Without it, an ISP or landlord router (own-devices-only) cannot
+be told apart from a router the owner runs, so the probe is refused. Own-devices-only is refused either way.
 
 Plain TCP connect to a short list of commonly exposed ports. No payloads, no
 login attempts, no service fingerprinting. Only ever point it at the WAN
@@ -75,25 +77,37 @@ def upnp_gate(path, ip, now=None, max_age=3600):
     return ""
 
 
-def main():
+def probe_refusal(scope_file, upnp_file, confirmed, ip, now=None):
+    """Empty when a probe may run. Otherwise the full REFUSED line.
+
+    A scope file or a UPnP record is required so own-devices-only can be refused.
+    --confirmed-by-router alone does not carry that fact.
+    """
+    if not scope_file and not upnp_file:
+        return ("REFUSED: pass --scope-file (scope.txt from the scan host) or --upnp-file "
+                "so an ISP or landlord router (own-devices-only) is never probed")
+    if scope_file and scope_file_own_only(scope_file):
+        return OWN_DEVICES_REFUSAL
+    if upnp_file:
+        why = upnp_gate(upnp_file, ip, now=now)
+        return ("REFUSED: " + why) if why else ""
+    if not confirmed:
+        return "REFUSED: confirm the WAN IP from the owner's router first"
+    return ""
+
+
+def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--ip", required=True)
     p.add_argument("--confirmed-by-router", action="store_true",
-                   help="required: the owner's router reported this WAN IP this session")
+                   help="the owner's router reported this WAN IP this session")
     p.add_argument("--upnp-file", default="", help="upnp/latest.json copied from the scan host")
     p.add_argument("--scope-file", default="", help="scope.txt copied from the scan host (own-devices-only is refused)")
     p.add_argument("--timeout", type=float, default=2.0)
-    a = p.parse_args()
-    if a.scope_file and scope_file_own_only(a.scope_file):
-        print(OWN_DEVICES_REFUSAL)
-        return 2
-    if a.upnp_file:
-        why = upnp_gate(a.upnp_file, a.ip)
-        if why:
-            print("REFUSED: " + why)
-            return 2
-    elif not a.confirmed_by_router:
-        print("REFUSED: confirm the WAN IP from the owner's router first")
+    a = p.parse_args(argv)
+    why = probe_refusal(a.scope_file, a.upnp_file, a.confirmed_by_router, a.ip)
+    if why:
+        print(why)
         return 2
     try:
         ip = ipaddress.ip_address(a.ip)
