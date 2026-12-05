@@ -117,18 +117,9 @@ def sanitize(ev):
 
 
 # ---------------------------------------------------------------- owner identity
-MAC_ANY = re.compile(r"^[0-9a-f]{2}([:-]?)[0-9a-f]{2}(\1[0-9a-f]{2}){4}$", re.I)
 OWNER_FOLD_S = 1800      # consecutive owner changes within 30 minutes fold into one journal entry
 OWNER_CHANGE_WINDOW_S = 3600  # an approved change applied within 60 minutes is named in the folded entry
 NEW_ADMIN = re.compile(r"\b(new|add(ed)?|creat(e|ed)|invit(e|ed))\b.{0,20}\badmin(istrator)?\b|\badmin(istrator)?\b.{0,20}\b(created|added|invited)\b", re.I)
-
-
-def norm_mac(v):
-    v = str(v or "").strip().lower()
-    if not MAC_ANY.match(v):
-        return ""
-    h = re.sub(r"[^0-9a-f]", "", v)
-    return ":".join(h[i:i + 2] for i in range(0, 12, 2))
 
 
 def norm_name(v):
@@ -147,7 +138,7 @@ def load_owner(path):
     devs = []
     for d in o.get("devices", []):
         if isinstance(d, str):
-            m = norm_mac(d)
+            m = nw.normalize_mac(d)
             ip = ip_or_blank(d.strip())
             if m or (ip and private(ip)):
                 devs.append(m or ip)
@@ -165,7 +156,7 @@ def owner_match(ev, owner):
     if not src or not private(src):
         return False, "source is not a private LAN address"
     devs = set(owner.get("devices") or [])
-    mac = norm_mac(ev.get("src_mac"))
+    mac = nw.normalize_mac(ev.get("src_mac"))
     if src in devs or (mac and mac in devs):
         return True, "trusted owner admin from a trusted owner device"
     return False, "source device not trusted"
@@ -241,7 +232,7 @@ def parse_cef(text):
             "risk": ext.get("UNIFIrisk", "").lower(), "direction": ext.get("UNIFIdirection", "").lower(), "category": cat,
             "subcategory": sub, "device": ext.get("UNIFIhost") or ext.get("UNIFIdeviceName", ""),
             "admin": ext.get("UNIFIadmin", ""),
-            "src_mac": norm_mac(ext.get("smac") or ext.get("UNIFIclientMac") or ext.get("UNIFIsrcMac") or ""), "cef_severity": parts[6] if parts[6].isdigit() else None,
+            "src_mac": nw.normalize_mac(ext.get("smac") or ext.get("UNIFIclientMac") or ext.get("UNIFIsrcMac") or ""), "cef_severity": parts[6] if parts[6].isdigit() else None,
             "class_id": parts[4]}
 
 
@@ -571,7 +562,7 @@ class Relay:
         if raw_ev.get("kind") == "test":
             ev["kind"] = "test"
         if ev.get("src_mac"):
-            ev["src_mac"] = norm_mac(ev["src_mac"])
+            ev["src_mac"] = nw.normalize_mac(ev["src_mac"])
         sev, why = classify(dict(raw_ev, **{k: ev[k] for k in ev if ev[k] not in (None, "")}))
         owner_change = False
         if ev.get("kind") == "admin" and why not in ("failed admin login", "new admin account"):
@@ -1447,7 +1438,7 @@ def cmd_owner(a):
         if norm_name(name) not in {norm_name(x) for x in o["admins"]}:
             o["admins"].append(name)
     elif a.action == "add-device":
-        m, ip = norm_mac(val), ip_or_blank(val)
+        m, ip = nw.normalize_mac(val), ip_or_blank(val)
         if not m and not ip:
             print("REFUSED: add-device takes a MAC (aa:bb:cc:dd:ee:ff) or an IP address")
             return 2
@@ -1465,7 +1456,7 @@ def cmd_owner(a):
         if v not in o["devices"]:
             o["devices"].append(v)
     elif a.action == "remove":
-        key = norm_mac(val) or ip_or_blank(val) or val
+        key = nw.normalize_mac(val) or ip_or_blank(val) or val
         before = len(o["admins"]) + len(o["devices"])
         o["admins"] = [x for x in o["admins"] if norm_name(x) != norm_name(val)]
         o["devices"] = [x for x in o["devices"] if x != key]

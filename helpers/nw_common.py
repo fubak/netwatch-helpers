@@ -369,8 +369,12 @@ def in_nets(ip, nets):
 
 # ---------------------------------------------------------------- neighbors / routes
 def normalize_mac(mac):
-    """aa-bb-cc-dd-ee-ff, 0:1a:2b:3:4:5, AA:BB... -> aa:bb:cc:dd:ee:ff; '' if not a MAC."""
-    parts = re.split(r"[:-]", (mac or "").strip().lower())
+    """aa-bb-cc-dd-ee-ff, 0:1a:2b:3:4:5, AABBCCDDEEFF, AA:BB... -> aa:bb:cc:dd:ee:ff; '' if not a MAC."""
+    text = (mac or "").strip().lower()
+    if re.fullmatch(r"[0-9a-f]{12}", text):
+        parts = [text[i:i + 2] for i in range(0, 12, 2)]
+    else:
+        parts = re.split(r"[:-]", text)
     if len(parts) != 6 or not all(re.fullmatch(r"[0-9a-f]{1,2}", p) for p in parts):
         return ""
     return ":".join(p.zfill(2) for p in parts)
